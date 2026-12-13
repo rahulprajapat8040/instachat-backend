@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16
+    container_name: ${DB_CONTAINER_NAME}
+    restart: unless-stopped
+
+    environment:
+      - POSTGRES_USER=${DB_USERNAME}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+
+    ports:
+      - "${DB_PORT}:5432"
+
+    volumes:
+      - relay_db_data:/var/lib/postgres/data
+
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USERNAME} -d ${DB_NAME}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${REDIS_CONTAINER_NAME:-relay_redis}
+    restart: unless-stopped
+
+    command: redis-server --appendonly yes
+
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+
+    volumes:
+      - relay_redis_data:/data
+
+volumes:
+  relay_db_data:
+    name: relay_db_data
+
+  relay_redis_data:
+    name: relay_redis_data
