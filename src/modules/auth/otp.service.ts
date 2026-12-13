@@ -53,10 +53,10 @@ export class OTPService {
 
     const otp = this.generateOtp();
 
-    const hashedOtp = this.hashOTP(identifier, otp);
+    const hashedOtp = this.hashOTP(otpKey, otp);
 
     await this.redisService.set(
-      identifier,
+      otpKey,
       JSON.stringify({
         hash: hashedOtp,
         attempts: 0,
@@ -72,7 +72,6 @@ export class OTPService {
     const otpKey = `otp:${identifier}`;
 
     const stored = await this.redisService.get(otpKey);
-
     if (!stored) {
       throw new NotFoundException('OTP is not sent');
     }
@@ -85,7 +84,7 @@ export class OTPService {
       throw new BadRequestException('Maximum OTP attempts exceeded');
     }
 
-    const inputHash = this.hashOTP(identifier, value);
+    const inputHash = this.hashOTP(otpKey, value);
 
     if (!this.safeCompare(data.hash, inputHash)) {
       data.attempts += 1;
