@@ -8,8 +8,11 @@ import {
 import { IEncryptedPayload } from '../interfaces/crypto.interface.js';
 
 const ALGORITHM = 'aes-256-gcm';
-const ENCRYPTION_KEY = process.env.DATA_ENCRYPTION_KEY!;
-const LOOKUP_KEY = process.env.DATA_LOOKUP_KEY!;
+const ENCRYPTION_KEY = Buffer.from(
+  process.env.DATA_ENCRYPTION_KEY!,
+  "hex",
+);
+const LOOKUP_KEY = Buffer.from(process.env.DATA_LOOKUP_KEY!, 'hex');
 
 export const encrypt = (value: string): IEncryptedPayload => {
   const iv = randomBytes(12);
