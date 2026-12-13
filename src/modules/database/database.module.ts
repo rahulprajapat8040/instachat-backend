@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
+import { Models } from './models/index.js';
 
 @Global()
 @Module({
@@ -15,7 +16,9 @@ import { SequelizeModule } from '@nestjs/sequelize';
       define: {
         freezeTableName: true,
       },
+      models: Models,
     }),
+    SequelizeModule.forFeature(Models),
   ],
   exports: [SequelizeModule],
 })
