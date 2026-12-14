@@ -25,7 +25,10 @@ async function bootstrap() {
     .setTitle('My API')
     .setDescription('API documentation')
     .setVersion('1.0')
-    .addBearerAuth({ type: 'http', scheme: 'jwt', name: 'access-token' })
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'jwt' },
+      'access-token',
+    )
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

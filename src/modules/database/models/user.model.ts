@@ -18,6 +18,7 @@ export class User extends Model<User, Partial<User>> {
   @Column(DataType.UUID)
   declare id: string;
 
+  @AllowNull
   @Column(DataType.STRING)
   declare firstName: string;
 
