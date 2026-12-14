@@ -1,6 +1,7 @@
 import { OtpPurpose } from '@/lib/constant/enum.js';
 import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { randomUUID } from 'crypto';
 
 export class PhoneNoDTO {
   @ApiProperty({ example: '+91', description: 'selected country code' })
@@ -24,7 +25,25 @@ export class SendOTPDTO {
   email: string;
 }
 
-export class AuthDTO extends IntersectionType(PhoneNoDTO, SendOTPDTO) {
+export class DeviceDTO {
+  @ApiProperty({ example: randomUUID(), description: 'Unique device id' })
+  @IsNotEmpty()
+  @IsString()
+  deviceId: string;
+
+  @ApiPropertyOptional({
+    example: 'fcj-tokensdw-ers-ssslskeifc',
+    description: 'fcm device token',
+  })
+  @IsOptional()
+  deviceToken: string;
+}
+
+export class AuthDTO extends IntersectionType(
+  PhoneNoDTO,
+  SendOTPDTO,
+  DeviceDTO,
+) {
   @ApiProperty({ example: 'John', description: 'first name of the user' })
   @IsNotEmpty()
   @IsString()
