@@ -1,16 +1,27 @@
-import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Device, User } from '../database/models/index.js';
 import { OTPService } from './otp.service.js';
 import { AuthDTO, SendOTPDTO } from './dto/auth.dto.js';
 import {
   normalizePhone,
+  notFoundMessage,
+  parsePhoneNo,
   responseSender,
 } from '@/lib/helpers/function.helper.js';
-import { createLookupHash, encrypt } from '@/lib/helpers/crypto.helper.js';
+import {
+  createLookupHash,
+  decrypt,
+  encrypt,
+} from '@/lib/helpers/crypto.helper.js';
 import { RESPONSE_MESSAGE } from '@/lib/constant/response-message.constant.js';
 import { JwtService } from '@nestjs/jwt';
-import { IDeviceUpsert } from '@/lib/interfaces/auth.interface.js';
+import { IDeviceUpsert, IJwtPayload } from '@/lib/interfaces/auth.interface.js';
 
 @Injectable()
 export class AuthService {
@@ -33,16 +44,7 @@ export class AuthService {
   }
 
   async registerOrLogin(dto: AuthDTO) {
-    const {
-      firstName,
-      lastName,
-      countryCode,
-      phoneNo,
-      email,
-      otp,
-      deviceId,
-      deviceToken,
-    } = dto;
+    const { countryCode, phoneNo, email, otp, deviceId, deviceToken } = dto;
 
     const isValid = await this.otpService.verifyOTP(email, otp);
 
@@ -64,8 +66,6 @@ export class AuthService {
         phone_lookup_hash: phoneHash,
       },
       defaults: {
-        firstName,
-        lastName,
         countryCode,
         phone_encrypted: JSON.stringify(encryptPhone),
         phone_lookup_hash: phoneHash,
@@ -77,9 +77,9 @@ export class AuthService {
       userId: user.id,
       deviceId,
     });
-    
+
     const refreshHash = createLookupHash(refreshToken);
-    
+
     await this.upsertDeviceInfo({
       userId: user.id,
       deviceId,
@@ -93,6 +93,37 @@ export class AuthService {
     return responseSender(RESPONSE_MESSAGE.USER_ONBOARD, statusCode, true, {
       accessToken,
       refreshHash,
+    });
+  }
+
+  async getMe(user: IJwtPayload) {
+    const res = await this.userModel.findByPk(user.userId, {
+      attributes: [
+        'id',
+        'firstName',
+        'lastName',
+        'countryCode',
+        'email_encrypted',
+        'phone_encrypted',
+        'username',
+        'bio',
+      ],
+    });
+
+    if (!res) {
+      throw new NotFoundException(notFoundMessage('User'));
+    }
+    const [email, phoneNo] = [
+      decrypt(JSON.parse(res.email_encrypted)),
+      decrypt(JSON.parse(res.phone_encrypted)),
+    ];
+
+    const { email_encrypted, phone_encrypted, ...payload } = res.dataValues;
+
+    return responseSender(RESPONSE_MESSAGE.DATA_FETCHED, HttpStatus.OK, true, {
+      ...payload,
+      email,
+      phoneNo: parsePhoneNo(payload.countryCode, phoneNo),
     });
   }
 
