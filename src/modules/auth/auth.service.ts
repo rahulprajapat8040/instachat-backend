@@ -1,20 +1,16 @@
-import {
-  BadRequestException,
-  HttpStatus,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Device, User } from '../database/models/index.js';
 import { OTPService } from './otp.service.js';
 import { AuthDTO, SendOTPDTO } from './dto/auth.dto.js';
-import { OtpPurpose } from '@/lib/constant/enum.js';
 import {
   normalizePhone,
   responseSender,
 } from '@/lib/helpers/function.helper.js';
 import { createLookupHash, encrypt } from '@/lib/helpers/crypto.helper.js';
 import { RESPONSE_MESSAGE } from '@/lib/constant/response-message.constant.js';
+import { JwtService } from '@nestjs/jwt';
+import { IDeviceUpsert } from '@/lib/interfaces/auth.interface.js';
 
 @Injectable()
 export class AuthService {
@@ -22,6 +18,7 @@ export class AuthService {
     @InjectModel(Device) private readonly deviceModel: typeof Device,
     @InjectModel(User) private readonly userModel: typeof User,
     private readonly otpService: OTPService,
+    private readonly jwtService: JwtService,
   ) {}
 
   async sendOTP(dto: SendOTPDTO) {
@@ -36,10 +33,18 @@ export class AuthService {
   }
 
   async registerOrLogin(dto: AuthDTO) {
-    const { firstName, lastName, countryCode, phoneNo, email, otp } = dto;
+    const {
+      firstName,
+      lastName,
+      countryCode,
+      phoneNo,
+      email,
+      otp,
+      deviceId,
+      deviceToken,
+    } = dto;
 
     const isValid = await this.otpService.verifyOTP(email, otp);
-
 
     if (!isValid) {
       throw new BadRequestException('Invalid or expired OTP');
@@ -68,24 +73,67 @@ export class AuthService {
         email_lookup_hash: emailHash,
       },
     });
+    const { accessToken, refreshToken } = await this.generateAuthTokens({
+      userId: user.id,
+      deviceId,
+    });
+    
+    const refreshHash = createLookupHash(refreshToken);
+    
+    await this.upsertDeviceInfo({
+      userId: user.id,
+      deviceId,
+      deviceToken,
+      otp,
+      refreshHash,
+    });
 
     const statusCode = created ? HttpStatus.CREATED : HttpStatus.OK;
 
-    return responseSender(
-      RESPONSE_MESSAGE.USER_ONBOARD,
-      statusCode,
-      true,
-      user,
-    );
+    return responseSender(RESPONSE_MESSAGE.USER_ONBOARD, statusCode, true, {
+      accessToken,
+      refreshHash,
+    });
   }
 
-  private async findUserByPhoneNo(normalizePhone: string) {
-    const hash = createLookupHash(normalizePhone);
-    return this.userModel.findOne({ where: { phone_lookup_hash: hash } });
+  // private async findUserByPhoneNo(normalizePhone: string) {
+  //   const hash = createLookupHash(normalizePhone);
+  //   return this.userModel.findOne({ where: { phone_lookup_hash: hash } });
+  // }
+
+  // private async findUserByEmail(email: string) {
+  //   const hash = createLookupHash(email);
+  //   return this.userModel.findOne({ where: { email_lookup_hash: hash } });
+  // }
+
+  private async upsertDeviceInfo({
+    userId,
+    deviceId,
+    deviceToken,
+    refreshHash,
+    otp,
+  }: IDeviceUpsert) {
+    const device = await this.deviceModel.upsert({
+      userId,
+      deviceId,
+      deviceToken,
+      refreshHash,
+      otp,
+    });
+    return device;
   }
 
-  private async findUserByEmail(email: string) {
-    const hash = createLookupHash(email);
-    return this.userModel.findOne({ where: { email_lookup_hash: hash } });
+  private async generateAuthTokens(data: { userId: string; deviceId: string }) {
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(data, {
+        secret: process.env.JWT_ACCESS_SECRET,
+        expiresIn: '15m',
+      }),
+      this.jwtService.signAsync(data, {
+        secret: process.env.JWT_REFRESH_EXPIRES,
+        expiresIn: '7d',
+      }),
+    ]);
+    return { accessToken, refreshToken };
   }
 }
